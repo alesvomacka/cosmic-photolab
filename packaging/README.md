@@ -84,7 +84,7 @@ The app ID is `io.github.alesvomacka.CosmicPhotoLab`, using the owner's GitHub
 namespace. Publication is through personal GitHub Releases; this project is not
 submitted to the COSMIC applet repository.
 
-1. Push the source to [alesvomacka/gphoto2-cosmic](https://github.com/alesvomacka/gphoto2-cosmic).
+1. Push the source to [alesvomacka/cosmic-photolab](https://github.com/alesvomacka/cosmic-photolab).
    The package metadata links to this repository and its issue tracker.
 2. Run `make flatpak-bundle`, then create a GitHub release such as `v0.2.0`.
 3. Attach the `.flatpak` bundle, vendored source archive, Flatpak manifest, and

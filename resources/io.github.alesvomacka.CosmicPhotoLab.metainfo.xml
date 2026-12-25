@@ -3,9 +3,9 @@
   <id>io.github.alesvomacka.CosmicPhotoLab</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MPL-2.0</project_license>
-  <url type="homepage">https://github.com/alesvomacka/gphoto2-cosmic</url>
-  <url type="vcs-browser">https://github.com/alesvomacka/gphoto2-cosmic</url>
-  <url type="bugtracker">https://github.com/alesvomacka/gphoto2-cosmic/issues</url>
+  <url type="homepage">https://github.com/alesvomacka/cosmic-photolab</url>
+  <url type="vcs-browser">https://github.com/alesvomacka/cosmic-photolab</url>
+  <url type="bugtracker">https://github.com/alesvomacka/cosmic-photolab/issues</url>
   <developer id="io.github.alesvomacka"><name>Aleš Vomáčka</name></developer>
   <name>COSMIC PhotoLab</name>
   <summary>Import camera photos and print with CUPS</summary>
@@ -31,7 +31,7 @@
       <description><p>COSMIC PhotoLab adds a standalone launcher, a welcome screen and batch photo printing with CUPS.</p></description>
     </release>
     <release version="0.1.0" date="2026-10-27">
-      <url type="details">https://github.com/alesvomacka/gphoto2-cosmic/releases/tag/v0.1.0</url>
+      <url type="details">https://github.com/alesvomacka/cosmic-photolab/releases/tag/v0.1.0</url>
       <description><p>Initial release with camera selection, safe imports, export layout options, and detailed progress.</p></description>
     </release>
   </releases>
