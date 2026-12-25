@@ -1,70 +1,57 @@
-# Camera Import Applet for COSMIC
+# COSMIC PhotoLab
 
-A small native COSMIC/libcosmic panel applet for copying photos from USB cameras via
-`gphoto2`. Built from the [official COSMIC applet template](https://github.com/pop-os/cosmic-applet-template)
+Import photos from a USB camera and print JPEG or PNG files through CUPS. COSMIC PhotoLab runs as a standalone Wayland application or a COSMIC panel applet.
 
-**This is entirely vibe coded using ChatGPT Sol and intended for personal use.**
+The welcome screen offers **Import Photos** and **Print Photos**. Use **Home** to switch between them without losing your settings or print batch. You can print files already on your computer without connecting a camera.
 
-## Features
+## Install and launch
 
-- Choose a local destination through the desktop portal, or type an absolute path.
-- Import RAW, JPEG, video, and sidecar files exposed by gphoto2; files go directly into the selected destination by default. **Preserve camera folder structure** optionally.
-- Progress updates, current filename, elapsed time, average speed, approximate time remaining, completion status, and camera/I/O errors.
-- **Import new only** skips existing destination paths.
-- Optional `YYYY-MM-DD` subfolder using the **local date of export**, independent
-  of the camera folder option. Both options are off by default.
-## Install the Flatpak bundle
+For a native build, install Rust 1.93 or newer, Make, pkg-config, the xkbcommon development files and the CUPS 2 client library (`libcups.so.2`). Camera import uses the `gphoto2` command. The file chooser needs a working desktop portal.
 
-Download the Flatpak bundle for your architecture from [GitHub Releases](https://github.com/alesvomacka/gphoto2-cosmic/releases), then run:
-
-```sh
-flatpak install --user ./camera-import-applet-0.1.0-x86_64.flatpak
-```
-
-Add **Camera Import Applet for COSMIC** to the COSMIC panel in Settings → Desktop → Panel → Applets.
-For Niri, use the application launcher or `flatpak run io.github.alesvomacka.CameraImport --window`.
-## Install in COSMIC
+From the project directory, run the following command to install under `~/.local`.
 
 ```sh
 make install
 ```
 
-This builds the release binary and installs it with both desktop entries under
-`~/.local`. Ensure `~/.local/bin` is on the graphical session's `PATH` (log out and
-back in after changing it). Open **COSMIC Settings → Desktop → Panel → Applets**
-and add **Camera Import Applet for COSMIC** to the panel. A session restart may be needed for a new
-applet entry to appear. The applet desktop entry is intentionally hidden from the
-application launcher; the separate **Camera Import Applet for COSMIC** launcher opens a window.
+Open **Fuzzel** or your desktop launcher and select **COSMIC PhotoLab**. The launcher opens the standalone window. You can also run `~/.local/bin/cosmic-photolab` directly.
 
-For a system installation instead:
+On COSMIC, add **COSMIC PhotoLab** from **Settings → Desktop → Panel → Applets**. The panel uses a separate hidden desktop entry that runs `cosmic-photolab --applet`.
+
+For a system install, run `make build` followed by `sudo make install PREFIX=/usr/local`. To remove a native installation, use `make uninstall` with the same prefix and permissions.
+
+For Flatpak builds, see the [packaging guide](packaging/README.md). The new ID is `io.github.alesvomacka.CosmicPhotoLab`. The older Camera Import Applet is a separate installation and can remain installed during migration.
+
+## Import photos
+
+1. Connect and turn on the camera, then choose **Import Photos**. Select the camera and a destination folder.
+2. Keep **Import new only** enabled to skip existing paths. Optionally create a subfolder named for the local export date or preserve the camera folder structure.
+3. Choose **Import**. Follow progress or cancel after the current camera operation. Originals stay on the camera.
+
+Import supports the files exposed by gphoto2, including RAW images, JPEGs, videos and sidecars. To print a RAW photo, first export it as a JPEG or PNG.
+
+## Print photos
+
+Configure the printer as a CUPS queue on the host. The paper presets match the Canon SELPHY CP1500. Other drivers may use different media names.
+
+| Section | Controls |
+| --- | --- |
+| Printer and photos | Select a queue, add files, choose paper and arrange photos on the sheet. |
+| Preview | Review the current sheet. Use the page arrows beside **Rotate sheet** to check the batch. |
+| Photo adjustments | Adjust exposure from −3 to +3 EV or enable black and white. Changes apply to the entire batch and leave originals untouched. |
+| Print | Set 1–20 copies of the batch and check the total sheet count before printing. |
+
+**Paper and layout.** The default is landscape postcard paper (100 × 148 mm). L (89 × 119 mm) and card (54 × 86 mm) are also available. Choose 1, 2, 4, 6 or 9 photos per page. **Rotate sheet** switches the whole batch between portrait and landscape. Grid dimensions show columns × rows.
+
+**Margins and cropping.** The slider sets equal margins on all four sheet edges and equal gaps between frames. Photos rotate to match their frames. Leave **Crop to fill** off to keep the entire image. For edge-to-edge output, enable **Borderless** and **Crop to fill** and set margins to zero. Actual edge trimming depends on the printer.
+
+**Print jobs.** PhotoLab renders a temporary 300 dpi PDF, submits the batch as one CUPS job and removes the temporary file. Track or cancel queued jobs in the system print manager.
+
+## Development
 
 ```sh
-make build
-sudo make install PREFIX=/usr/local
+cargo run --locked
+make check
 ```
 
-Remove with `make uninstall` (use the same `PREFIX` as for installation). A staged
-package install is supported with `DESTDIR`.
-
-## Niri
-
-The native panel applet needs COSMIC Panel and its applet protocol. To use it with
-Niri and another panel, launch the standalone window:
-
-```sh
-camera-import-applet --window
-# Or, before installation:
-cargo run --locked -- --window
-```
-
-The installed launcher does this automatically. An optional Niri binding is:
-
-```kdl
-binds {
-    Mod+Shift+P { spawn "camera-import-applet" "--window"; }
-}
-```
-
-Use the FileChooser backend configured for your Niri session, for example
-`xdg-desktop-portal-gtk` alongside `xdg-desktop-portal`. The application uses
-libcosmic widgets and follows the COSMIC theme; it does not implement a tray icon.
+The check target runs formatting checks, Rust tests, Clippy and Python camera integration tests. The project is based on the [COSMIC applet template](https://github.com/pop-os/cosmic-applet-template) and licensed under [MPL 2.0](LICENSE).

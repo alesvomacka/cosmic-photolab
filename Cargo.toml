@@ -1,10 +1,10 @@
 [package]
-name = "camera-import-applet"
-version = "0.1.0"
+name = "cosmic-photolab"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.93"
 license = "MPL-2.0"
-description = "A native camera import applet for COSMIC, powered by gphoto2"
+description = "COSMIC PhotoLab with gphoto2 import and CUPS printing"
 repository = "https://github.com/alesvomacka/gphoto2-cosmic"
 homepage = "https://github.com/alesvomacka/gphoto2-cosmic"
 
@@ -13,6 +13,8 @@ homepage = "https://github.com/alesvomacka/gphoto2-cosmic"
 libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = ["applet", "applet-token", "dbus-config", "tokio", "wayland", "winit", "xdg-portal"] }
 tokio = { version = "1", features = ["rt", "time"] }
 rustix = { version = "1", features = ["fs"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+tempfile = "3"
 
 [[example]]
 name = "backend-driver"

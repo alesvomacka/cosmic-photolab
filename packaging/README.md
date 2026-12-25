@@ -20,10 +20,10 @@ make flatpak-bundle
 
 This creates:
 
-- `dist/camera-import-applet-0.1.0-<architecture>.flatpak`: installable bundle.
-- `dist/camera-import-applet-0.1.0.tar.gz`: vendored build sources.
+- `dist/cosmic-photolab-0.2.0-<architecture>.flatpak`: installable bundle.
+- `dist/cosmic-photolab-0.2.0.tar.gz`: vendored build sources.
 - `dist/flatpak-repo/`: local OSTree repository.
-- `dist/io.github.alesvomacka.CameraImport.json`: release manifest with a public source-archive URL.
+- `dist/io.github.alesvomacka.CosmicPhotoLab.json`: release manifest with a public source-archive URL.
 - `dist/SHA256SUMS`: checksums for the three release assets.
 
 The build installs the Freedesktop 26.08 SDK and Rust extension into the builder's
@@ -44,20 +44,20 @@ The Freedesktop runtime supplies the other shared libraries and `date`.
 Copy the `.flatpak` file to another machine of the same architecture, then:
 
 ```sh
-flatpak install --user ./camera-import-applet-0.1.0-x86_64.flatpak
+flatpak install --user ./cosmic-photolab-0.2.0-x86_64.flatpak
 ```
 
-Add **Camera Import Applet for COSMIC** in COSMIC Settings → Desktop → Panel → Applets. Log out and
-back in if the panel has not refreshed its applet list. On Niri, use the **Camera Import Applet for COSMIC** application launcher or:
+Add **COSMIC PhotoLab** in COSMIC Settings → Desktop → Panel → Applets. Log out and
+back in if the panel has not refreshed its applet list. On Niri, use the **COSMIC PhotoLab** application launcher or:
 
 ```sh
-flatpak run io.github.alesvomacka.CameraImport --window
+flatpak run io.github.alesvomacka.CosmicPhotoLab --window
 ```
 
 To uninstall:
 
 ```sh
-flatpak uninstall --user io.github.alesvomacka.CameraImport
+flatpak uninstall --user io.github.alesvomacka.CosmicPhotoLab
 ```
 
 If a native installation is also present, uninstall it before adding the Flatpak
@@ -67,6 +67,7 @@ by the Flatpak installer.
 ## Sandbox access
 
 - Wayland and rendering access for the native interface.
+- The CUPS socket lets the app enumerate host queues and submit print jobs.
 - Raw USB access (`--device=usb`, requiring Flatpak 1.16+) for gphoto2/libusb.
   This implementation does not use the USB portal and does not bypass host udev
   permissions or competing camera applications.
@@ -79,13 +80,13 @@ by the Flatpak installer.
 
 ## Publish on personal GitHub
 
-The app ID is `io.github.alesvomacka.CameraImport`, using the owner's GitHub
+The app ID is `io.github.alesvomacka.CosmicPhotoLab`, using the owner's GitHub
 namespace. Publication is through personal GitHub Releases; this project is not
 submitted to the COSMIC applet repository.
 
 1. Push the source to [alesvomacka/gphoto2-cosmic](https://github.com/alesvomacka/gphoto2-cosmic).
    The package metadata links to this repository and its issue tracker.
-2. Run `make flatpak-bundle`, then create a GitHub release such as `v0.1.0`.
+2. Run `make flatpak-bundle`, then create a GitHub release such as `v0.2.0`.
 3. Attach the `.flatpak` bundle, vendored source archive, Flatpak manifest, and
    `SHA256SUMS` from `dist/`. The bundle target generates the release manifest
    with a versioned GitHub source URL and refreshes all checksums automatically.
@@ -93,14 +94,14 @@ submitted to the COSMIC applet repository.
    command with a newer bundle to update. GitHub release bundles do not provide
    automatic updates; a signed Flatpak remote would be needed for that.
 
-If you installed the earlier test bundle with the placeholder ID, remove its
+If you installed the previous Camera Import bundle, remove its
 panel entry and uninstall it before installing this renamed package:
 
 ```sh
-flatpak uninstall --user io.github.camera_import.Applet
+flatpak uninstall --user io.github.alesvomacka.CameraImport
 ```
 
-After installing the new bundle, add Camera Import Applet for COSMIC back to the panel. The old and
+After installing the new bundle, add COSMIC PhotoLab back to the panel. The old and
 new IDs are distinct applications; Flatpak does not rename existing installations.
 
 The source project keeps a single canonical libcosmic git source to allow Cargo

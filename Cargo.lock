@@ -691,15 +691,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "camera-import-applet"
-version = "0.1.0"
-dependencies = [
- "libcosmic",
- "rustix 1.1.6",
- "tokio",
-]
-
-[[package]]
 name = "cc"
 version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1021,6 +1012,17 @@ dependencies = [
  "tracing",
  "wayland-protocols-wlr",
  "xdg-shell-wrapper-config",
+]
+
+[[package]]
+name = "cosmic-photolab"
+version = "0.2.0"
+dependencies = [
+ "image",
+ "libcosmic",
+ "rustix 1.1.6",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

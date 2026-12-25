@@ -1,9 +1,9 @@
 [Desktop Entry]
-Name=Camera Import Applet for COSMIC
-Comment=Import photos from a USB camera
+Name=COSMIC PhotoLab
+Comment=Import camera photos and print with CUPS
 Type=Application
-Icon=io.github.alesvomacka.CameraImport
-Exec=camera-import-applet
+Icon=io.github.alesvomacka.CosmicPhotoLab
+Exec=cosmic-photolab --applet
 Terminal=false
 Categories=Graphics;Photography;COSMIC;
 NoDisplay=true

@@ -12,13 +12,13 @@ import tempfile
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / 'packaging/io.github.alesvomacka.CameraImport.json'
+MANIFEST = ROOT / 'packaging/io.github.alesvomacka.CosmicPhotoLab.json'
 
 def main():
     version = tomllib.loads((ROOT / 'Cargo.toml').read_text())['package']['version']
     dist = ROOT / 'dist'
     dist.mkdir(exist_ok=True)
-    archive = dist / f'camera-import-applet-{version}.tar.gz'
+    archive = dist / f'cosmic-photolab-{version}.tar.gz'
     (ROOT / 'target').mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='flatpak-source-', dir=ROOT / 'target') as temporary:
         vendor = Path(temporary) / 'vendor'
@@ -28,7 +28,7 @@ def main():
         if result.returncode:
             raise SystemExit(result.stderr)
         config = re.sub(r'^directory = .*$', 'directory = "vendor"', result.stdout, flags=re.M)
-        prefix = f'camera-import-applet-{version}'
+        prefix = f'cosmic-photolab-{version}'
         def normalize(info):
             info.uid = info.gid = info.mtime = 0
             info.uname = info.gname = ''

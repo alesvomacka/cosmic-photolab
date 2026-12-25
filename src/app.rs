@@ -16,7 +16,16 @@ use std::{
     time::Duration,
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    Home,
+    Import,
+    Print,
+}
+
 pub struct App {
+    printing: crate::printing::Print,
+    screen: Screen,
     core: cosmic::Core,
     popup: Option<Id>,
     standalone: bool,
@@ -36,6 +45,8 @@ pub struct App {
 }
 #[derive(Debug, Clone)]
 pub enum Message {
+    Navigate(Screen),
+    Print(crate::printing::Event),
     TogglePopup,
     Closed(Id),
     Refresh,
@@ -56,7 +67,7 @@ impl cosmic::Application for App {
     type Executor = cosmic::executor::Default;
     type Flags = bool;
     type Message = Message;
-    const APP_ID: &'static str = "io.github.alesvomacka.CameraImport";
+    const APP_ID: &'static str = "io.github.alesvomacka.CosmicPhotoLab";
     fn core(&self) -> &cosmic::Core {
         &self.core
     }
@@ -66,6 +77,8 @@ impl cosmic::Application for App {
     fn init(core: cosmic::Core, standalone: bool) -> (Self, Task<cosmic::Action<Message>>) {
         let mut app = Self {
             core,
+            printing: crate::printing::Print::new(),
+            screen: Screen::Home,
             popup: None,
             standalone,
             cameras: vec![],
@@ -85,10 +98,13 @@ impl cosmic::Application for App {
             cancel: Arc::new(AtomicBool::new(false)),
         };
         if standalone {
-            app.set_header_title("Camera Import Applet for COSMIC".into());
+            app.set_header_title("COSMIC PhotoLab".into());
+            if let Some(id) = app.core.main_window_id() {
+                let title = app.set_window_title("COSMIC PhotoLab".into(), id);
+                return (app, title);
+            }
         }
-        let task = app.update(Message::Refresh);
-        (app, task)
+        (app, Task::none())
     }
     fn on_close_requested(&self, id: Id) -> Option<Message> {
         Some(Message::Closed(id))
@@ -99,12 +115,24 @@ impl cosmic::Application for App {
         }
         self.core
             .applet
-            .icon_button("io.github.alesvomacka.CameraImport-symbolic")
+            .icon_button("io.github.alesvomacka.CosmicPhotoLab-symbolic")
             .on_press(Message::TogglePopup)
             .into()
     }
     fn view_window(&self, _id: Id) -> Element<'_, Message> {
-        self.core.applet.popup_container(self.content()).into()
+        let popup = self.core.applet.popup_container(self.content());
+        if self.screen == Screen::Print {
+            popup
+                .limits(
+                    Limits::NONE
+                        .min_width(960.)
+                        .max_width(960.)
+                        .max_height(850.),
+                )
+                .into()
+        } else {
+            popup.into()
+        }
     }
     fn subscription(&self) -> Subscription<Message> {
         if self.busy {
@@ -115,6 +143,18 @@ impl cosmic::Application for App {
     }
     fn update(&mut self, message: Message) -> Task<cosmic::Action<Message>> {
         match message {
+            Message::Navigate(screen) => {
+                self.screen = screen;
+                match screen {
+                    Screen::Home => {}
+                    Screen::Import if self.cameras.is_empty() && !self.busy => {
+                        return self.update(Message::Refresh);
+                    }
+                    Screen::Import => {}
+                    Screen::Print => return self.printing.update(crate::printing::Event::Refresh),
+                }
+            }
+            Message::Print(event) => return self.printing.update(event),
             Message::TogglePopup => {
                 if let Some(id) = self.popup.take() {
                     return destroy_popup(id);
@@ -130,7 +170,7 @@ impl cosmic::Application for App {
                 );
                 settings.positioner.size_limits = Limits::NONE
                     .min_width(360.)
-                    .max_width(440.)
+                    .max_width(960.)
                     .min_height(300.)
                     .max_height(900.);
                 return get_popup(settings);
@@ -295,7 +335,103 @@ impl cosmic::Application for App {
     }
 }
 impl App {
+    fn welcome(&self) -> Element<'_, Message> {
+        use iced::{Alignment::Center, Length::Fill};
+        let choice = |screen, icon: &'static str, title: &'static str, detail: &'static str| {
+            let label = widget::column::with_capacity(2)
+                .width(Fill)
+                .spacing(4)
+                .push(widget::text::heading(title))
+                .push(widget::text::caption(detail));
+            widget::button::custom(
+                widget::row::with_capacity(3)
+                    .align_y(Center)
+                    .spacing(14)
+                    .push(widget::icon::from_name(icon).icon().size(28))
+                    .push(label)
+                    .push(widget::icon::from_name("go-next-symbolic").icon().size(16)),
+            )
+            .class(cosmic::theme::Button::Standard)
+            .padding(18)
+            .width(Fill)
+            .on_press(Message::Navigate(screen))
+        };
+        let logo = widget::icon::from_svg_bytes(
+            &include_bytes!("../resources/io.github.alesvomacka.CosmicPhotoLab.svg")[..],
+        )
+        .icon()
+        .size(88);
+        let card = widget::column::with_capacity(4)
+            .align_x(Center)
+            .spacing(12)
+            .push(logo)
+            .push(widget::container(widget::text::title1("COSMIC PhotoLab")).padding([0, 0, 16, 0]))
+            .push(choice(
+                Screen::Import,
+                "camera-photo-symbolic",
+                "Import Photos",
+                if self.importing {
+                    "View import progress"
+                } else {
+                    "Copy photos from a camera"
+                },
+            ))
+            .push(choice(
+                Screen::Print,
+                "printer-symbolic",
+                "Print Photos",
+                "Arrange and print local photos",
+            ));
+        let welcome = widget::container(card).max_width(440).padding(24);
+        if self.standalone {
+            widget::container(
+                widget::scrollable(widget::container(welcome).center_x(Fill))
+                    .height(iced::Length::Shrink),
+            )
+            .center(Fill)
+            .into()
+        } else {
+            welcome.into()
+        }
+    }
+
     fn content(&self) -> Element<'_, Message> {
+        let title = match self.screen {
+            Screen::Home => return self.welcome(),
+            Screen::Import => "Import Photos",
+            Screen::Print => "Print Photos",
+        };
+        let mut content = widget::column::with_capacity(18)
+            .spacing(12)
+            .padding(16)
+            .push(
+                widget::row::with_capacity(2)
+                    .align_y(iced::Alignment::Center)
+                    .spacing(16)
+                    .push(
+                        widget::button::standard("Home").on_press(Message::Navigate(Screen::Home)),
+                    )
+                    .push(widget::text::title3(title)),
+            );
+        if self.screen == Screen::Print {
+            if self.standalone {
+                return content
+                    .push(widget::responsive(move |size| {
+                        widget::scrollable(
+                            self.printing
+                                .view(size.width, size.height)
+                                .map(Message::Print),
+                        )
+                        .into()
+                    }))
+                    .into();
+            }
+            return widget::scrollable(
+                content.push(self.printing.view(928., 680.).map(Message::Print)),
+            )
+            .height(iced::Length::Shrink)
+            .into();
+        }
         let progress = self.progress.lock().unwrap().clone();
         let mut refresh = widget::button::standard("Refresh cameras");
         if !self.busy {
@@ -313,11 +449,7 @@ impl App {
         if !self.busy && !self.choosing && self.selected.is_some() && !self.destination.is_empty() {
             import = import.on_press(Message::Import);
         }
-        let mut content = widget::column::with_capacity(16)
-            .spacing(12)
-            .padding(16)
-            .push(widget::text::title3("Camera Import Applet for COSMIC"))
-            .push(refresh);
+        content = content.push(refresh);
         if !self.cameras.is_empty() {
             content = content.push(widget::dropdown(
                 &self.labels,
@@ -371,8 +503,9 @@ impl App {
             content =
                 content.push(widget::button::standard("Cancel import").on_press(Message::Cancel));
         }
-        widget::scrollable(content)
-            .height(iced::Length::Shrink)
+        widget::container(widget::scrollable(content).height(iced::Length::Shrink))
+            .max_width(540)
+            .center_x(iced::Length::Fill)
             .into()
     }
 }

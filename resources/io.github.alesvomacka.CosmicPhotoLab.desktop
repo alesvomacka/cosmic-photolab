@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=COSMIC PhotoLab
+Comment=Import camera photos and print with CUPS
+Type=Application
+Icon=io.github.alesvomacka.CosmicPhotoLab
+Exec=cosmic-photolab --window
+Terminal=false
+Categories=Graphics;Photography;
