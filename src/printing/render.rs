@@ -33,6 +33,7 @@ pub struct Batch {
     pub mono: bool,
     pub gap: u32,
     pub tenths: i32,
+    pub contrast: i32,
 }
 
 fn load(path: &Path) -> image::ImageResult<DynamicImage> {
@@ -45,9 +46,10 @@ fn load(path: &Path) -> image::ImageResult<DynamicImage> {
     Ok(photo)
 }
 
-// Scale linear light, then encode back to sRGB.
-fn exposure(tenths: i32) -> [u8; 256] {
+// Apply exposure in linear light, then adjust contrast around mid-gray in sRGB.
+fn tone_curve(tenths: i32, contrast: i32) -> [u8; 256] {
     let gain = 2f32.powf(tenths as f32 / 10.);
+    let slope = 1. + contrast as f32 / 100.;
     std::array::from_fn(|i| {
         let v = i as f32 / 255.;
         let linear = if v <= 0.04045 {
@@ -60,7 +62,26 @@ fn exposure(tenths: i32) -> [u8; 256] {
         } else {
             1.055 * linear.powf(1. / 2.4) - 0.055
         };
-        (encoded * 255.).round() as u8
+        ((encoded.clamp(0., 1.) - 0.5) * slope * 255. + 127.5).round() as u8
+    })
+}
+
+// Offset the loss of midtone contrast as gamma increases, up to +40% at 2.00.
+pub fn print_contrast(gamma: u32) -> u32 {
+    (gamma - 100) * 40 / 100
+}
+
+fn print_gains(gamma: u32) -> [f32; 256] {
+    let contrast = print_contrast(gamma) as f32 / 100.;
+    let exponent = 100. / gamma as f32;
+    std::array::from_fn(|i| {
+        if i == 0 {
+            return 1.;
+        }
+        let x = i as f32 / 255.;
+        // The S-curve steepens midtones without moving black, middle gray or white.
+        let adjusted = x + contrast * 4. * x * (1. - x) * (x - 0.5);
+        adjusted.powf(exponent) / x
     })
 }
 
@@ -92,19 +113,29 @@ impl Batch {
     pub fn pages(&self) -> usize {
         self.files.len().div_ceil(self.per_page())
     }
-    fn render(&self, page: usize, dpi: u32) -> Result<RgbImage, String> {
-        Ok(self.adjust(&self.compose(page, dpi)?))
+    fn render(&self, page: usize, dpi: u32, gamma: u32) -> Result<RgbImage, String> {
+        Ok(self.adjust_for_print(&self.compose(page, dpi)?, gamma))
     }
 
-    // Transparent gaps become white paper after exposure correction.
     pub fn adjust(&self, sheet: &RgbaImage) -> RgbImage {
-        let lut = exposure(self.tenths);
+        self.adjust_for_print(sheet, 100)
+    }
+
+    fn adjust_for_print(&self, sheet: &RgbaImage, gamma: u32) -> RgbImage {
+        let lut = tone_curve(self.tenths, self.contrast);
+        let gains = (gamma != 100).then(|| print_gains(gamma));
         RgbImage::from_fn(sheet.width(), sheet.height(), |x, y| {
             let p = sheet.get_pixel(x, y);
+            let mut rgb: [u8; 3] = std::array::from_fn(|c| lut[p[c] as usize]);
+            if let Some(gains) = &gains {
+                // A shared gain changes HSV value while preserving hue and saturation.
+                let peak = rgb[0].max(rgb[1]).max(rgb[2]);
+                let gain = gains[peak as usize];
+                rgb = rgb.map(|v| (v as f32 * gain).round() as u8);
+            }
+            // Composite onto white paper only after all adjustments.
             let a = p[3] as u16;
-            Rgb(std::array::from_fn(|c| {
-                255 - (((255 - lut[p[c] as usize]) as u16 * a + 127) / 255) as u8
-            }))
+            Rgb(rgb.map(|v| 255 - (((255 - v) as u16 * a + 127) / 255) as u8))
         })
     }
 
@@ -149,7 +180,11 @@ impl Batch {
 
     // One JPEG XObject per sheet. Stream pages to disk so memory usage stays
     // independent of batch size. Object 1 is the catalog and 2 is the page tree.
-    pub fn pdf(&self, out: &mut (impl Write + Seek)) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn pdf(
+        &self,
+        out: &mut (impl Write + Seek),
+        gamma: u32,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let mut offsets = vec![];
         let (mw, mh) = self.mm();
         let (w, h) = (mw as f64 * 72. / 25.4, mh as f64 * 72. / 25.4);
@@ -167,7 +202,7 @@ impl Batch {
         }
         writeln!(out, "] >> endobj")?;
         for i in 0..self.pages() {
-            let sheet = self.render(i, 300)?;
+            let sheet = self.render(i, 300, gamma)?;
             let mut data = vec![];
             JpegEncoder::new_with_quality(&mut data, 97).encode_image(&sheet)?;
             let id = 3 + i * 3;
@@ -218,10 +253,20 @@ mod tests {
     use super::*;
     #[test]
     fn stops_scale_linear_light_and_clip() {
-        assert_eq!(exposure(0), std::array::from_fn(|i| i as u8));
-        assert_eq!(exposure(10)[128], 176);
-        assert_eq!(exposure(10)[200], 255);
-        assert_eq!(exposure(-10)[255], 188);
+        assert_eq!(tone_curve(0, 0), std::array::from_fn(|i| i as u8));
+        assert_eq!(tone_curve(10, 0)[128], 176);
+        assert_eq!(tone_curve(10, 0)[200], 255);
+        assert_eq!(tone_curve(-10, 0)[255], 188);
+    }
+
+    #[test]
+    fn contrast_scales_about_mid_gray_after_exposure() {
+        let low = tone_curve(0, -50);
+        let high = tone_curve(0, 100);
+        assert_eq!((low[64], low[192]), (96, 160));
+        assert_eq!((high[64], high[192]), (1, 255));
+        assert_eq!(tone_curve(0, -100), [128; 256]);
+        assert_eq!(tone_curve(10, -50)[128], 152);
     }
 
     #[test]
@@ -252,16 +297,52 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(b.pages(), 2);
-        let sheet = b.render(1, 100).unwrap();
+        let sheet = b.render(1, 100, 100).unwrap();
         assert_eq!(sheet.dimensions(), (394, 583));
         assert_eq!(*sheet.get_pixel(90, 110), red);
         assert_eq!(*sheet.get_pixel(90, 10), white);
         assert_eq!(*sheet.get_pixel(290, 110), white);
         b.fill = true;
-        let sheet = b.render(1, 100).unwrap();
-        assert_eq!(*sheet.get_pixel(90, 10), red);
+        b.contrast = -50;
+        let sheet = b.render(1, 100, 100).unwrap();
+        assert_eq!(*sheet.get_pixel(90, 10), Rgb([159, 64, 64]));
         assert_eq!(*sheet.get_pixel(0, 0), white);
         assert_eq!(*sheet.get_pixel(90, 400), white);
+    }
+
+    #[test]
+    fn print_gamma_lifts_midtones_without_changing_preview_or_paper() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("photo.png");
+        RgbImage::from_pixel(32, 32, Rgb([32, 64, 128]))
+            .save(&file)
+            .unwrap();
+        let batch = Batch {
+            files: vec![file],
+            gap: 2,
+            ..Default::default()
+        };
+        let preview = batch.adjust(&batch.compose(0, 100).unwrap());
+        assert_eq!(batch.render(0, 100, 100).unwrap(), preview);
+        assert_eq!(*preview.get_pixel(290, 190), Rgb([32, 64, 128]));
+        let print = batch.render(0, 100, 150).unwrap();
+        assert_eq!(*print.get_pixel(290, 190), Rgb([40, 81, 161]));
+        assert_eq!(*print.get_pixel(0, 0), Rgb([255; 3]));
+    }
+
+    #[test]
+    fn gamma_compensation_restores_contrast_and_keeps_tones_ordered() {
+        for gamma in 100..=200 {
+            let gains = print_gains(gamma);
+            let values: Vec<_> = (0..256).map(|i| i as f32 * gains[i]).collect();
+            assert_eq!(values[0], 0.);
+            assert_eq!(values[255], 255.);
+            assert!(values.windows(2).all(|pair| pair[0] < pair[1]));
+        }
+        let gains = print_gains(150);
+        let plain_gamma = |v: f32| (v / 255.).powf(1. / 1.5) * 255.;
+        assert!(64. * gains[64] < plain_gamma(64.));
+        assert!(192. * gains[192] > plain_gamma(192.));
     }
 
     #[test]
@@ -280,7 +361,7 @@ mod tests {
         };
         assert_eq!(batch.media(), "54x86mm.Borderless");
         let mut pdf = std::io::Cursor::new(Vec::new());
-        batch.pdf(&mut pdf).unwrap();
+        batch.pdf(&mut pdf, 150).unwrap();
         let bytes = pdf.into_inner();
         let tail = std::str::from_utf8(&bytes[bytes.len() - 250..]).unwrap();
         let pos = tail

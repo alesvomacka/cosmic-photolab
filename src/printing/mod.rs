@@ -9,7 +9,7 @@ use cosmic::{
     widget,
 };
 use render::{Batch, LAYOUTS, PAPERS};
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 #[derive(Default)]
 pub struct Print {
@@ -25,6 +25,7 @@ pub struct Print {
     submitting: bool,
     printers: Vec<String>,
     selected: Option<usize>,
+    print_gamma: HashMap<String, u32>,
     status: String,
 }
 #[derive(Debug, Clone)]
@@ -44,6 +45,8 @@ pub enum Event {
     Mono(bool),
     Borderless(bool),
     Exposure(i32),
+    Contrast(i32),
+    PrintGamma(u32),
     Copies(u8),
     Page(usize),
     Rendered(Result<Arc<image::RgbaImage>, String>),
@@ -61,6 +64,21 @@ impl Print {
     fn printer(&self) -> Option<&String> {
         self.selected.and_then(|i| self.printers.get(i))
     }
+    // Gamma in hundredths. The CP1500 preset is a starting point for dark prints.
+    fn gamma(&self) -> u32 {
+        let Some(printer) = self.printer() else {
+            return 100;
+        };
+        self.print_gamma.get(printer).copied().unwrap_or_else(|| {
+            let name = printer.to_ascii_lowercase();
+            if name.contains("selphy") && name.contains("cp1500") {
+                150
+            } else {
+                100
+            }
+        })
+    }
+
     pub fn update(&mut self, event: Event) -> Work {
         use Event::*;
         match event {
@@ -165,6 +183,17 @@ impl Print {
                 self.adjust_preview();
                 return Task::none();
             }
+            Contrast(v) => {
+                self.batch.contrast = v;
+                self.adjust_preview();
+                return Task::none();
+            }
+            PrintGamma(v) => {
+                if let Some(printer) = self.printer().cloned() {
+                    self.print_gamma.insert(printer, v);
+                }
+                return Task::none();
+            }
             Copies(v) => {
                 self.copies = v;
                 return Task::none();
@@ -192,6 +221,7 @@ impl Print {
                 }
                 let batch = self.batch.clone();
                 let copies = self.copies;
+                let gamma = self.gamma();
                 self.submitting = true;
                 self.status = "Preparing print job…".into();
                 return cosmic::task::future(async move {
@@ -201,7 +231,9 @@ impl Print {
                                 .suffix(".pdf")
                                 .tempfile()
                                 .map_err(|e| e.to_string())?;
-                            batch.pdf(file.as_file_mut()).map_err(|e| e.to_string())?;
+                            batch
+                                .pdf(file.as_file_mut(), gamma)
+                                .map_err(|e| e.to_string())?;
                             cups::submit(&printer, file.path(), batch.media(), copies)
                         })
                         .await
@@ -216,7 +248,7 @@ impl Print {
         self.preview = None;
         self.preview()
     }
-    // Exposure changes reuse the current page without decoding the originals.
+    // Exposure and contrast changes reuse the current page without decoding the originals.
     fn adjust_preview(&mut self) {
         if let Some(sheet) = &self.sheet {
             let rgba = image::DynamicImage::ImageRgb8(self.batch.adjust(sheet)).into_rgba8();
@@ -383,8 +415,8 @@ impl Print {
     fn adjustments(&self) -> Element<'_, Event> {
         use Event::*;
         let b = &self.batch;
-        widget::column::with_capacity(4)
-            .spacing(12)
+        widget::column::with_capacity(6)
+            .spacing(10)
             .push(widget::text::heading("Photo adjustments"))
             .push(
                 widget::checkbox(b.mono)
@@ -401,6 +433,13 @@ impl Print {
                     .push(widget::button::standard("Reset").on_press(Exposure(0))),
             )
             .push(widget::slider(-30..=30, b.tenths, Exposure))
+            .push(
+                widget::row::with_capacity(2)
+                    .align_y(cosmic::iced::Alignment::Center)
+                    .push(widget::text(format!("Contrast · {:+}%", b.contrast)).width(Length::Fill))
+                    .push(widget::button::standard("Reset").on_press(Contrast(0))),
+            )
+            .push(widget::slider(-100..=100, b.contrast, Contrast))
             .into()
     }
 
@@ -413,8 +452,8 @@ impl Print {
             && !self.choosing
             && !self.rendering
             && !self.submitting;
-        let mut col = widget::column::with_capacity(4)
-            .spacing(12)
+        let mut col = widget::column::with_capacity(7)
+            .spacing(8)
             .push(widget::text::heading("Print"))
             .push(
                 widget::row::with_capacity(4)
@@ -431,6 +470,24 @@ impl Print {
                             .on_press_maybe((self.copies < 20).then_some(Copies(self.copies + 1))),
                     ),
             );
+        if self.printer().is_some() {
+            let gamma = self.gamma();
+            col = col
+                .push(
+                    widget::row::with_capacity(2)
+                        .align_y(cosmic::iced::Alignment::Center)
+                        .push(
+                            widget::text(format!("Print gamma · {:.2}", gamma as f32 / 100.))
+                                .width(Length::Fill),
+                        )
+                        .push(widget::button::standard("Neutral").on_press(PrintGamma(100))),
+                )
+                .push(widget::slider(100..=200, gamma, PrintGamma))
+                .push(widget::text::caption(format!(
+                    "Auto contrast · +{}% · Print only",
+                    render::print_contrast(gamma)
+                )));
+        }
         if !self.status.is_empty() {
             col = col.push(widget::text(&self.status));
         }
@@ -454,10 +511,11 @@ impl Print {
         } else {
             Length::Fixed(356.)
         };
+        let bottom = 250.;
         let top = if compact {
             330.
         } else {
-            (height - 206.).clamp(456., 800.)
+            (height - bottom - 22.).clamp(400., 800.)
         };
         let card = |content| {
             widget::container(content)
@@ -492,14 +550,36 @@ impl Print {
                 .push(
                     widget::row::with_capacity(2)
                         .spacing(12)
-                        .push(adjustments.height(184.))
+                        .push(adjustments.height(bottom))
                         .push(
                             card(widget::scrollable(actions).into())
-                                .height(184.)
+                                .height(bottom)
                                 .width(Length::Fill),
                         ),
                 )
                 .into()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn print_gamma_is_specific_to_the_queue() {
+        let mut print = Print::new();
+        let _ = print.update(Event::Queues(vec![
+            "Canon_SELPHY_CP1500".into(),
+            "Office".into(),
+        ]));
+        assert_eq!(print.gamma(), 150);
+        let _ = print.update(Event::PrintGamma(140));
+        let _ = print.update(Event::Select(1));
+        assert_eq!(print.gamma(), 100);
+        let _ = print.update(Event::Select(0));
+        assert_eq!(print.gamma(), 140);
+        let _ = print.update(Event::PrintGamma(100));
+        assert_eq!(print.gamma(), 100);
     }
 }

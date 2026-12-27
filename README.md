@@ -38,12 +38,14 @@ Configure the printer as a CUPS queue on the host. The paper presets match the C
 | --- | --- |
 | Printer and photos | Select a queue, add files, choose paper and arrange photos on the sheet. |
 | Preview | Review the current sheet. Use the page arrows beside **Rotate sheet** to check the batch. |
-| Photo adjustments | Adjust exposure from −3 to +3 EV or enable black and white. Changes apply to the entire batch and leave originals untouched. |
+| Photo adjustments | Adjust exposure from −3 to +3 EV, adjust contrast from −100% to +100%, or enable black and white. Changes apply to the entire batch and leave originals untouched. |
 | Print | Set 1–20 copies of the batch and check the total sheet count before printing. |
 
 **Paper and layout.** The default is landscape postcard paper (100 × 148 mm). L (89 × 119 mm) and card (54 × 86 mm) are also available. Choose 1, 2, 4, 6 or 9 photos per page. **Rotate sheet** switches the whole batch between portrait and landscape. Grid dimensions show columns × rows.
 
 **Margins and cropping.** The slider sets equal margins on all four sheet edges and equal gaps between frames. Photos rotate to match their frames. Leave **Crop to fill** off to keep the entire image. For edge-to-edge output, enable **Borderless** and **Crop to fill** and set margins to zero. Actual edge trimming depends on the printer.
+
+**Dark prints.** Increase **Print gamma** to lighten shadows and midtones on paper without changing the preview. Queues whose names contain both SELPHY and CP1500 start at 1.50. Gamma preserves color proportions and automatically adds midtone contrast (+20% at 1.50). Use **Contrast** under **Photo adjustments** for further adjustments to both preview and print. Other queues start at 1.00. Choose **Neutral** for uncorrected output. PhotoLab remembers adjustments per queue until you close the app. Try one sheet first, especially if you previously increased exposure to compensate.
 
 **Print jobs.** PhotoLab renders a temporary 300 dpi PDF, submits the batch as one CUPS job and removes the temporary file. Track or cancel queued jobs in the system print manager.
 
